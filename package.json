@@ -1,0 +1,21 @@
+{
+  "name": "sc-hukuk-otomasyonu",
+  "version": "1.0.0",
+  "description": "Avukatlık bürosu masaüstü programı",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.sc.hukuk",
+    "productName": "SC Hukuk Otomasyonu",
+    "files": ["main.js", "preload.js", "src/**/*"],
+    "win": { "target": "nsis" },
+    "nsis": { "artifactName": "SC-Hukuk-Setup.exe" }
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  }
+}
