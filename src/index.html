@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: file:; frame-src file:;" />
+  <title>SC Hukuk Otomasyonu</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">⚖</span>
+        <div><b>SC</b><small>Hukuk Otomasyonu</small></div>
+      </div>
+      <div class="search-bar" id="title">Mesajlaşma & Ağ</div>
+      <div class="profile">
+        <span>🔔</span>
+        <span class="avatar">👤</span>
+        <span id="profileName"></span>
+      </div>
+    </header>
+
+    <aside class="sidebar">
+      <nav>
+        <button class="nav-item active" data-view="messages">💬 Mesajlaşma & Ağ</button>
+        <button class="nav-item" data-view="vekalet">📄 Vekaletler (PDF)</button>
+        <button class="nav-item" data-view="debtors">👥 Borçlular & Ödeme</button>
+        <button class="nav-item" data-view="settings">⚙ Bildirimler & Ayarlar</button>
+      </nav>
+      <div class="foot">
+        <button class="btn ghost wide" data-act="refresh">🔍 Yerel Ağda Cihaz Ara</button>
+      </div>
+    </aside>
+
+    <main id="view" class="content"></main>
+  </div>
+
+  <div id="modal" class="modal hidden"></div>
+  <div id="modal2" class="modal layer2 hidden"></div>
+  <script src="app.js"></script>
+  <script src="setup.js"></script>
+</body>
+</html>
