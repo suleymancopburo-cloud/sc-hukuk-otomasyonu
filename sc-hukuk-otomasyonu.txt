@@ -1,0 +1,16 @@
+sc-hukuk-otomasyonu/
+├── package.json
+├── main.js
+├── preload.js
+├── install.ps1          (isteğe bağlı)
+├── kur.ps1              (isteğe bağlı)
+├── .gitignore
+├── .github/
+│   └── workflows/
+│       └── build.yml
+└── src/
+    ├── index.html
+    ├── styles.css
+    ├── app.js
+    ├── setup.js
+    └── setup-main.js
