@@ -1,46 +1,1097 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="tr">
 <head>
-  <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: file:; frame-src file:;" />
+  <meta charset="UTF-8">
   <title>SC Hukuk Otomasyonu</title>
-  <link rel="stylesheet" href="styles.css" />
+  <style>
+    :root {
+      --bg-dark: #0f172a; --panel-bg: #162032; --sidebar-bg: #111827; --border: #26354d;
+      --gold: #d4a657; --text: #e2e8f0; --muted: #94a3b8; --green: #10b981; --red: #ef4444; --blue: #3b82f6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg-dark); color: var(--text); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+    header {
+      height: 60px; background: var(--sidebar-bg); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
+    }
+    .logo { display: flex; align-items: center; gap: 10px; font-weight: bold; }
+    .logo svg { width: 28px; height: 28px; fill: var(--gold); }
+    .logo span { font-size: 20px; color: var(--gold); letter-spacing: 1px; }
+    .logo small { display: block; font-size: 10px; color: var(--muted); font-weight: normal; }
+    .top-status { display: flex; align-items: center; gap: 12px; }
+    .conn-badge {
+      background: var(--panel-bg); border: 1px solid var(--border); padding: 6px 12px;
+      border-radius: 20px; font-size: 12px; display: flex; align-items: center; gap: 8px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .dot.online { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .profile-box { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+    .profile-avatar {
+      width: 30px; height: 30px; border-radius: 50%; background: var(--gold); color: #000;
+      display: flex; align-items: center; justify-content: center; font-weight: bold;
+    }
+
+    .container { display: flex; flex: 1; overflow: hidden; }
+    aside {
+      width: 270px; background: var(--sidebar-bg); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; justify-content: space-between; padding: 15px 10px; overflow-y: auto;
+    }
+    .nav-btn {
+      width: 100%; padding: 10px 12px; margin-bottom: 5px; border: none; border-radius: 8px;
+      background: transparent; color: var(--muted); text-align: left; font-size: 13px;
+      cursor: pointer; display: flex; align-items: center; justify-content: space-between; transition: 0.2s;
+    }
+    .nav-btn:hover, .nav-btn.active { background: var(--panel-bg); color: var(--text); border-left: 3px solid var(--gold); }
+    .nav-badge {
+      background: rgba(16, 185, 129, 0.18); color: var(--green); border: 1px solid rgba(16, 185, 129, 0.35);
+      padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    }
+    .scan-btn {
+      width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: #1e293b; color: var(--gold); cursor: pointer; font-size: 13px;
+    }
+    .scan-btn:hover { background: #26354d; }
+
+    main { flex: 1; padding: 20px; overflow-y: auto; position: relative; }
+    .page { display: none; min-height: 100%; }
+    .page.active { display: flex; flex-direction: column; gap: 16px; }
+    .card { background: var(--panel-bg); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .btn { padding: 7px 13px; border-radius: 6px; border: none; cursor: pointer; font-size: 12px; font-weight: 600; }
+    .btn-gold { background: var(--gold); color: #0f172a; }
+    .btn-dark { background: #1e293b; color: var(--text); border: 1px solid var(--border); }
+    .btn-red { background: var(--red); color: #fff; }
+    .btn-blue { background: var(--blue); color: #fff; }
+    .btn-green { background: var(--green); color: #052e16; }
+    input, select, textarea {
+      background: #0f172a; border: 1px solid var(--border); color: var(--text);
+      padding: 8px 10px; border-radius: 6px; outline: none; font-size: 13px;
+    }
+
+    .pdf-layout { display: grid; grid-template-columns: 340px 1fr; gap: 16px; flex: 1; min-height: 520px; }
+    .pdf-list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+    .pdf-item {
+      padding: 9px 10px; border-radius: 6px; background: #0f172a; border: 1px solid var(--border);
+      font-size: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .pdf-item.clickable { cursor: pointer; }
+    .pdf-item.clickable:hover, .pdf-item.selected { border-color: var(--gold); background: #1e293b; }
+    .pdf-viewer { display: flex; flex-direction: column; height: 100%; }
+    .pdf-viewer iframe { flex: 1; border: none; border-radius: 6px; background: #fff; margin-top: 10px; }
+
+    .debt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+    .debt-box {
+      background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 14px;
+      cursor: pointer; transition: 0.2s;
+    }
+    .debt-box:hover { border-color: var(--gold); transform: translateY(-2px); }
+    .debt-box.settled { border-color: rgba(16, 185, 129, 0.45); }
+    .debt-amount { font-size: 20px; color: var(--gold); font-weight: bold; margin: 8px 0; }
+    .debt-box.settled .debt-amount { color: var(--green); }
+
+    .meal-calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+    .meal-weekday {
+      text-align: center; font-size: 12px; font-weight: 700; color: var(--gold);
+      padding: 7px 0; background: #0f172a; border-radius: 6px; border: 1px solid var(--border);
+    }
+    .meal-day {
+      background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 8px;
+      min-height: 112px; display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+    }
+    .meal-day.empty { background: transparent; border: 1px dashed rgba(38,53,77,0.4); }
+    .meal-day.checked { border-color: var(--gold); background: #1a263d; }
+    .meal-day.today { box-shadow: 0 0 0 1px var(--blue) inset; }
+    .meal-day-num { align-self: flex-start; font-size: 12px; font-weight: 700; color: var(--muted); }
+    .meal-center { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .meal-center input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--gold); cursor: pointer; }
+    .meal-center input[type="number"] { width: 72px; text-align: center; padding: 4px 6px; font-size: 12px; }
+    .meal-subtotal { font-size: 11px; font-weight: 700; color: var(--green); min-height: 15px; }
+
+    #chat-widget {
+      position: fixed; bottom: 0; right: 24px; width: 340px; background: var(--panel-bg);
+      border: 1px solid var(--border); border-bottom: none; border-radius: 10px 10px 0 0;
+      box-shadow: 0 -4px 20px rgba(0,0,0,0.5); z-index: 100; display: flex; flex-direction: column;
+    }
+    #chat-header {
+      padding: 10px 14px; background: #1e293b; border-radius: 10px 10px 0 0;
+      display: flex; align-items: center; justify-content: space-between; cursor: pointer;
+    }
+    #chat-body { height: 260px; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .msg { padding: 8px 10px; border-radius: 8px; font-size: 13px; max-width: 88%; word-wrap: break-word; }
+    .msg.in { background: #1e293b; align-self: flex-start; border-left: 2px solid var(--gold); }
+    .msg.out { background: #263b5e; align-self: flex-end; }
+    #chat-footer { padding: 8px; border-top: 1px solid var(--border); display: flex; gap: 6px; align-items: center; }
+    #chat-widget.minimized #chat-body, #chat-widget.minimized #chat-footer { display: none; }
+
+    #toast-stack {
+      position: fixed; top: 72px; right: 20px; z-index: 300;
+      display: flex; flex-direction: column; gap: 8px; max-width: 340px;
+    }
+    .toast {
+      background: #1e293b; border-left: 4px solid var(--gold); border-top: 1px solid var(--border);
+      border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);
+      padding: 12px 14px; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.45); font-size: 13px; cursor: pointer;
+    }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none;
+      align-items: center; justify-content: center; z-index: 200;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal { background: var(--panel-bg); border: 1px solid var(--gold); border-radius: 12px; padding: 22px; width: 560px; max-width: 92%; max-height: 88vh; overflow-y: auto; }
+  </style>
 </head>
 <body>
-  <div class="app">
-    <header class="topbar">
-      <div class="brand">
-        <span class="logo">⚖</span>
-        <div><b>SC</b><small>Hukuk Otomasyonu</small></div>
-      </div>
-      <div class="search-bar" id="title">Mesajlaşma & Ağ</div>
-      <div class="profile">
-        <span>🔔</span>
-        <span class="avatar">👤</span>
-        <span id="profileName"></span>
-      </div>
-    </header>
+  <div id="toast-stack"></div>
 
-    <aside class="sidebar">
-      <nav>
-        <button class="nav-item active" data-view="messages">💬 Mesajlaşma & Ağ</button>
-        <button class="nav-item" data-view="vekalet">📄 Vekaletler (PDF)</button>
-        <button class="nav-item" data-view="debtors">👥 Borçlular & Ödeme</button>
-        <button class="nav-item" data-view="settings">⚙ Bildirimler & Ayarlar</button>
-      </nav>
-      <div class="foot">
-        <button class="btn ghost wide" data-act="refresh">🔍 Yerel Ağda Cihaz Ara</button>
+  <header>
+    <div class="logo">
+      <svg viewBox="0 0 24 24"><path d="M12 2L2 7l1.5 1.5L12 4.5l8.5 4L22 7 12 2zm-7 9v6H3v2h18v-2h-2v-6h-2v6h-4v-6h-2v6H7v-6H5z"/></svg>
+      <div><span>SC</span><small>Hukuk Otomasyonu</small></div>
+    </div>
+    <div class="top-status">
+      <div class="conn-badge">
+        <div class="dot" id="conn-dot"></div>
+        <span id="conn-text">Bağlı Cihaz Yok</span>
+        <button class="btn btn-dark" id="disconnect-btn" style="padding:2px 7px; display:none;" onclick="disconnectPeer()">Kes</button>
+      </div>
+      <div class="profile-box" onclick="editProfile()">
+        <div class="profile-avatar" id="profile-initial">A</div>
+        <span id="profile-name">Avukat PC</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="container">
+    <aside>
+      <div>
+        <button class="nav-btn active" id="nav-anamenu" onclick="showPage('anamenu', this)"><span>🏠 Ana Menü</span></button>
+        <button class="nav-btn" id="nav-messenger" onclick="showPage('messenger', this)"><span>💬 Mesajlaşma & Ağ</span></button>
+        <button class="nav-btn" id="nav-vekalet" onclick="showPage('vekalet', this)"><span>📄 Vekaletler (PDF)</span></button>
+        <button class="nav-btn" id="nav-borclu" onclick="showPage('borclu', this)">
+          <span>👥 Borçlular & Ödeme</span>
+          <span class="nav-badge" id="active-debt-count" style="background:rgba(212,166,87,0.18); color:var(--gold); border-color:rgba(212,166,87,0.35);">0</span>
+        </button>
+        <button class="nav-btn" id="nav-yaklasan" onclick="showPage('yaklasan', this)">
+          <span>⏰ Ödemesi Yaklaşanlar</span>
+          <span class="nav-badge" id="upcoming-debt-count" style="background:rgba(245,158,11,0.18); color:#fbbf24; border-color:rgba(245,158,11,0.35);">0</span>
+        </button>
+        <button class="nav-btn" id="nav-bitmis" onclick="showPage('bitmis', this)">
+          <span>✅ Bitmiş Ödemeler</span>
+          <span class="nav-badge" id="settled-debt-count">0</span>
+        </button>
+        <button class="nav-btn" id="nav-yemek" onclick="showPage('yemek', this)">
+          <span>🍽️ Yemek ücret hesaplama</span>
+          <span class="nav-badge" id="meal-total-badge">0 TL</span>
+        </button>
+        <button class="nav-btn" id="nav-vefat" onclick="showPage('vefat', this)">
+          <span>🕯️ Borçlu Vefat Edenler Tespit</span>
+          <span class="nav-badge" id="deceased-match-count" style="background:rgba(239,68,68,0.18); color:#f87171; border-color:rgba(239,68,68,0.35);">0</span>
+        </button>
+        <button class="nav-btn" id="nav-ayarlar" onclick="showPage('ayarlar', this)"><span>🔔 Bildirimler & Ayarlar</span></button>
+      </div>
+      <div>
+        <button class="scan-btn" onclick="scanNetwork()">🔍 Yerel Ağda Cihaz Ara</button>
+        <div id="found-devices" style="margin-top:10px; font-size:12px;"></div>
       </div>
     </aside>
 
-    <main id="view" class="content"></main>
+    <main>
+      <div id="page-anamenu" class="page active">
+        <div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px;">
+          <div>
+            <div style="font-size:12px; color:var(--gold); letter-spacing:1px;">SC HUKUK BÜROSU • GÜNLÜK OPERASYON</div>
+            <div id="clock-time" style="font-size:36px; font-weight:700; margin-top:4px;">--:--:--</div>
+            <div id="clock-date" style="font-size:13px; color:var(--muted);"></div>
+          </div>
+          <div class="row">
+            <div class="card" style="padding:10px 14px; min-width:120px;"><div style="font-size:11px; color:var(--muted);">Aktif Borçlu</div><div id="kpi-active" style="font-size:20px; font-weight:700; color:var(--gold);">0</div></div>
+            <div class="card" style="padding:10px 14px; min-width:120px;"><div style="font-size:11px; color:var(--muted);">Yaklaşan Ödeme</div><div id="kpi-upcoming" style="font-size:20px; font-weight:700; color:#fbbf24;">0</div></div>
+            <div class="card" style="padding:10px 14px; min-width:120px;"><div style="font-size:11px; color:var(--muted);">Bitmiş Ödeme</div><div id="kpi-settled" style="font-size:20px; font-weight:700; color:var(--green);">0</div></div>
+            <div class="card" style="padding:10px 14px; min-width:120px;"><div style="font-size:11px; color:var(--muted);">Vefat Eşleşme</div><div id="kpi-deceased" style="font-size:20px; font-weight:700; color:#f87171;">0</div></div>
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns: 1.2fr 1fr; gap:16px;">
+          <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+            <div class="row" style="justify-content:space-between;">
+              <h3>📅 Günlük Ajanda</h3>
+              <button class="btn btn-dark" onclick="clearCompletedAgenda()">Bitenleri Temizle</button>
+            </div>
+            <div class="row">
+              <input type="date" id="ag-date">
+              <input type="time" id="ag-time" value="09:30" style="width:112px;">
+              <input type="text" id="ag-title" placeholder="Ajanda kaydı..." style="flex:1;">
+              <button class="btn btn-gold" onclick="addAgendaItem()">+ Ekle</button>
+            </div>
+            <div style="font-size:11px; color:var(--muted);">Yalnızca seçilen tarih geldiğinde bu listede görünür ve o gün bildirim atar.</div>
+            <div id="agenda-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+
+          <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+            <div class="row" style="justify-content:space-between;">
+              <h3>📌 Tarihli Hatırlatmalar</h3>
+              <button class="btn btn-red" onclick="clearAllTasks()">Tümünü Sıfırla</button>
+            </div>
+            <div class="row">
+              <input type="date" id="task-date">
+              <input type="text" id="task-text" placeholder="Hatırlatma yaz..." style="flex:1;">
+              <button class="btn btn-blue" onclick="addTaskItem()">+ Ekle</button>
+            </div>
+            <div style="font-size:11px; color:var(--muted);">Sadece tarihi bugüne eşit olan kayıtlar görünür.</div>
+            <div id="task-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="page-yemek" class="page">
+        <div class="card">
+          <div class="row" style="justify-content:space-between; align-items:flex-end;">
+            <div>
+              <h3>🍽️ Yemek ücret hesaplama</h3>
+              <p style="font-size:12px; color:var(--muted); margin-top:4px;">
+                Üstteki yemek fiyatını girin; takvimdeki günde kişi sayısını yazıp tiki işaretleyin.
+              </p>
+            </div>
+            <div class="row">
+              <label style="font-size:12px; color:var(--gold); font-weight:700;">
+                Yemek Fiyatı (TL):
+                <input type="number" id="meal-price" min="0" step="1" placeholder="120" style="width:110px; margin-left:6px;" oninput="saveMealPrice()">
+              </label>
+              <button class="btn btn-dark" onclick="changeMealMonth(-1)">◀ Önceki Ay</button>
+              <b id="meal-month-label" style="min-width:130px; text-align:center;"></b>
+              <button class="btn btn-dark" onclick="changeMealMonth(1)">Sonraki Ay ▶</button>
+              <button class="btn btn-red" onclick="clearMealMonth()">Ayı Temizle</button>
+            </div>
+          </div>
+
+          <div class="row" style="margin-top:14px; gap:14px;">
+            <div class="card" style="padding:10px 14px;"><div style="font-size:11px; color:var(--muted);">İşaretli Gün</div><div id="meal-days-count" style="font-size:20px; font-weight:700; color:var(--gold);">0</div></div>
+            <div class="card" style="padding:10px 14px;"><div style="font-size:11px; color:var(--muted);">Toplam Kişi</div><div id="meal-people-count" style="font-size:20px; font-weight:700; color:var(--blue);">0</div></div>
+            <div class="card" style="padding:10px 14px;"><div style="font-size:11px; color:var(--muted);">Aylık Toplam Tutar</div><div id="meal-total-amount" style="font-size:20px; font-weight:700; color:var(--green);">0 TL</div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="meal-calendar" id="meal-calendar"></div>
+        </div>
+      </div>
+
+      <div id="page-messenger" class="page">
+        <div class="card">
+          <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+            <h3>⚡ Hızlı Büro Bildirimleri</h3>
+            <div class="row">
+              <input type="text" id="new-alert-text" placeholder="Yeni hızlı bildirim ekle..." style="width:210px;">
+              <button class="btn btn-blue" onclick="addQuickAlert()">+ Ekle</button>
+            </div>
+          </div>
+          <div class="row" id="quick-alerts-box"></div>
+        </div>
+        <div class="card" style="flex:1;">
+          <div class="row" style="justify-content:space-between;">
+            <h3>Ağ Cihazları & Manuel Bağlantı</h3>
+            <button class="btn btn-dark" onclick="clearSavedDevices()">Kayıtlı Cihazları Temizle</button>
+          </div>
+          <div class="row" style="margin-top:10px;">
+            <input type="text" id="manual-ip" placeholder="Manuel IP (örn: 192.168.1.25)">
+            <input type="text" id="manual-name" placeholder="Cihaz Adı (örn: Katip PC)">
+            <button class="btn btn-gold" onclick="connectManual()">Bağlan & Kaydet</button>
+          </div>
+          <div id="saved-devices-list" style="margin-top:12px; display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+      </div>
+
+      <div id="page-vekalet" class="page">
+        <div class="pdf-layout">
+          <div class="card" style="display:flex; flex-direction:column;">
+            <div class="row">
+              <button class="btn btn-gold" style="flex:1;" onclick="loadPDFs()">+ Toplu PDF Yükle</button>
+              <button class="btn btn-red" onclick="clearAllPDFs()">Tümünü Sil</button>
+            </div>
+            <input type="text" id="pdf-search" placeholder="İsim ara..." style="margin-top:8px;" oninput="renderPDFs()">
+            <div class="pdf-list" id="pdf-list"></div>
+          </div>
+          <div class="card pdf-viewer">
+            <div class="row" style="justify-content:space-between;">
+              <h4 id="selected-pdf-title">Önizlemek için bir PDF seçin</h4>
+              <div class="row">
+                <button class="btn btn-dark" onclick="renameSelectedPDF()">✏️ Ad Değiştir</button>
+                <button class="btn btn-red" onclick="deleteSelectedPDF()">🗑 Kaldır</button>
+                <button class="btn btn-dark" onclick="printPDF()">🖨 Yazdır</button>
+                <button class="btn btn-gold" onclick="sendSelectedPDF()">📤 Ağdan Gönder</button>
+              </div>
+            </div>
+            <iframe id="pdf-frame" src=""></iframe>
+          </div>
+        </div>
+      </div>
+
+      <div id="page-borclu" class="page">
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <h3>Yeni Borçlu Ekle</h3>
+            <button class="btn btn-red" onclick="clearActiveDebtors()">Aktif Borçluları Sil</button>
+          </div>
+          <datalist id="debt-type-options">
+            <option value="Kira"><option value="Senet / Taksit"><option value="Vekalet Ücreti"><option value="İcra Dosyası">
+          </datalist>
+          <div style="display:grid; grid-template-columns: repeat(5, 1fr); gap:10px; margin-top:10px;">
+            <input type="text" id="d-name" placeholder="Ad">
+            <input type="text" id="d-surname" placeholder="Soyad">
+            <input type="tel" id="d-phone" placeholder="Telefon (05xx...)">
+            <input type="number" id="d-amount" placeholder="Borç Miktarı (TL)">
+            <input type="text" id="d-type" list="debt-type-options" value="Kira" placeholder="Borç türü">
+          </div>
+          <div class="row" style="margin-top:10px;">
+            <label><input type="radio" name="dateMode" value="single" checked onchange="toggleDateMode()"> Tek Tarih</label>
+            <label><input type="radio" name="dateMode" value="monthly" onchange="toggleDateMode()"> Aylık Tekrarlayan</label>
+          </div>
+          <div id="single-date-box" style="margin-top:10px;"><input type="date" id="d-single-date"></div>
+          <div id="monthly-date-box" style="margin-top:10px; display:none; gap:10px; align-items:center;">
+            <span>Her ayın</span><input type="number" id="d-day" min="1" max="31" value="15" style="width:70px;">
+            <span>. günü, bitiş:</span><input type="date" id="d-end-date" value="2027-12-15">
+          </div>
+          <button class="btn btn-gold" style="margin-top:12px;" onclick="addDebtor()">+ Borçluyu Kaydet</button>
+        </div>
+        <div class="debt-grid" id="debt-grid"></div>
+      </div>
+
+      <div id="page-yaklasan" class="page">
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <h3>⏰ Ödemesi Yaklaşanlar</h3>
+            <select id="upcoming-days" onchange="renderUpcomingPayments()">
+              <option value="7" selected>Önümüzdeki 7 Gün</option>
+              <option value="15">Önümüzdeki 15 Gün</option>
+              <option value="30">Önümüzdeki 30 Gün</option>
+            </select>
+          </div>
+        </div>
+        <div class="debt-grid" id="upcoming-grid"></div>
+      </div>
+
+      <div id="page-bitmis" class="page">
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <h3>✅ Bitmiş Ödemeler</h3>
+            <button class="btn btn-red" onclick="clearSettledDebtors()">Bitmiş Listeyi Temizle</button>
+          </div>
+        </div>
+        <div class="debt-grid" id="settled-grid"></div>
+      </div>
+
+      <div id="page-vefat" class="page">
+        <div class="card">
+          <h3>🕯️ Borçlu Vefat Edenler Tespit</h3>
+          <p style="font-size:12px; color:var(--muted); margin-top:4px;">
+            PDF içindeki isimleri veya kopyala-yapıştır ile girdiğin toplu isimleri MEBİS ve Karaman haber sitelerinde arar.
+          </p>
+          <div class="row" style="margin-top:12px;">
+            <button class="btn btn-gold" onclick="pickDeceasedPdf()">📄 PDF Yükle & İsim Tara</button>
+            <span id="deceased-pdf-info" style="font-size:12px; color:var(--muted);">PDF seçilmedi</span>
+            <button class="btn btn-blue" onclick="runDeceasedCheck(true)">🔍 Şimdi Tara</button>
+            <button class="btn btn-red" onclick="clearDeceasedMatches()">Listeyi Temizle</button>
+          </div>
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-top:12px;">
+            <div>
+              <div style="font-size:12px; color:var(--gold); font-weight:700; margin-bottom:4px;">Toplu İsim Girişi (Kopyala-Yapıştır, satır veya virgül ile)</div>
+              <textarea id="deceased-bulk-names" rows="5" style="width:100%; font-size:12px;" placeholder="Ahmet Yılmaz&#10;Ayşe Kaya, Mehmet Demir" oninput="saveDeceasedConfig()"></textarea>
+            </div>
+            <div>
+              <div style="font-size:12px; color:var(--muted); font-weight:700; margin-bottom:4px;">Taranacak Siteler (MEBİS & Haber)</div>
+              <textarea id="deceased-site-urls" rows="5" style="width:100%; font-size:12px;" onchange="saveDeceasedConfig()">http://web.karaman.bel.tr:571/Mebis/VefatListesi.aspx
+https://www.karamansondakka.com/vefat-edenler/
+https://www.karamanpostasi.com/vefat-edenler
+https://karamanbenim.com/vefat
+https://www.karamanhaber.com/bugun-3-hemsehrimiz-defnedildi</textarea>
+            </div>
+          </div>
+          <div class="row" style="margin-top:8px;">
+            <label style="font-size:12px; display:flex; align-items:center; gap:6px;">
+              <input type="checkbox" id="deceased-auto-daily" checked onchange="saveDeceasedConfig()"> Günlük otomatik kontrol
+            </label>
+            <span id="deceased-status" style="font-size:12px; color:var(--muted);"></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h4>Çıkan Vefat Eşleşmeleri</h4>
+          <div id="deceased-list" style="margin-top:10px; display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+      </div>
+
+      <div id="page-ayarlar" class="page">
+        <div class="card">
+          <h3>Bildirim ve Profil Ayarları</h3>
+          <p style="margin:10px 0; font-size:13px; color:var(--muted);">Durum: <b id="notif-status">Kontrol ediliyor...</b></p>
+          <div class="row">
+            <button class="btn btn-gold" onclick="requestNotifPermission()">Bildirim İznini Aç / Test Et</button>
+            <button class="btn btn-dark" onclick="clearChatHistory()">Sohbet Geçmişini Sil</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3>🔄 GitHub Otomatik Güncelleme</h3>
+          <p style="margin:8px 0; font-size:13px; color:var(--muted);" id="update-status-text">Yeni sürüm kontrolü için butona basın.</p>
+          <div class="row" style="margin-top:10px;">
+            <button class="btn btn-blue" onclick="checkUpdates()">Güncellemeleri Kontrol Et</button>
+            <button class="btn btn-gold" id="btn-download-update" style="display:none;" onclick="downloadUpdate()">Güncellemeyi İndir</button>
+            <button class="btn btn-green" id="btn-install-update" style="display:none;" onclick="installUpdate()">Kur ve Yeniden Başlat</button>
+          </div>
+          <pre id="update-notes" style="display:none; margin-top:10px; background:#0f172a; padding:10px; border-radius:6px; font-size:12px; color:var(--muted); white-space:pre-wrap;"></pre>
+        </div>
+      </div>
+    </main>
   </div>
 
-  <div id="modal" class="modal hidden"></div>
-  <div id="modal2" class="modal layer2 hidden"></div>
+  <div id="chat-widget" class="minimized">
+    <div id="chat-header" onclick="toggleChat()">
+      <span id="chat-title">💬 Sohbet (Kapalı)</span>
+      <div class="row">
+        <button class="btn-dark" style="padding:2px 6px; font-size:11px;" onclick="event.stopPropagation(); clearChatHistory();">🗑</button>
+        <button class="btn-dark" style="padding:2px 6px; font-size:11px;" onclick="event.stopPropagation(); toggleChat();">_</button>
+      </div>
+    </div>
+    <div id="chat-body"></div>
+    <div id="chat-footer">
+      <input type="file" id="chat-file" style="display:none;" onchange="sendChatFile(this)">
+      <button class="btn btn-dark" style="padding:6px 8px;" onclick="document.getElementById('chat-file').click()">📎</button>
+      <input type="text" id="chat-input" placeholder="Mesaj yazın..." style="flex:1;" onkeypress="if(event.key==='Enter') sendChatMessage()">
+      <button class="btn btn-gold" style="padding:6px 10px;" onclick="sendChatMessage()">➤</button>
+    </div>
+  </div>
 
-  <script src="app.js"></script>
-  <script src="setup.js"></script>
+  <div class="modal-backdrop" id="perm-modal">
+    <div class="modal">
+      <h3>🔔 Masaüstü Bildirim İzni</h3>
+      <p style="margin:12px 0; font-size:13px; color:var(--muted);">Günlük borç, ajanda ve vefat uyarıları için bildirimleri açın.</p>
+      <div class="row" style="justify-content:flex-end;">
+        <button class="btn btn-dark" onclick="closePermModal()">Daha Sonra</button>
+        <button class="btn btn-gold" onclick="requestNotifPermission(); closePermModal()">İzin Ver & Test Et</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="debt-modal">
+    <div class="modal">
+      <h3 id="dm-title"></h3>
+      <p id="dm-total" style="color:var(--gold); font-size:18px; margin:8px 0;"></p>
+
+      <div class="card" style="margin-bottom:12px; padding:10px;">
+        <div style="font-size:12px; font-weight:bold; margin-bottom:6px;">Borçlu Bilgilerini Değiştir</div>
+        <div class="row">
+          <input type="text" id="dm-edit-name" placeholder="Ad Soyad" style="flex:1;">
+          <input type="tel" id="dm-edit-phone" placeholder="Telefon" style="width:130px;">
+          <input type="text" id="dm-edit-type" list="debt-type-options" placeholder="Borç türü" style="width:140px;">
+          <button class="btn btn-blue" id="dm-save-info">Kaydet</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:12px; padding:10px;">
+        <div style="font-size:12px; font-weight:bold; margin-bottom:6px;">Yeni Taksit / Ödeme Satırı Ekle</div>
+        <div class="row">
+          <input type="date" id="dm-new-date">
+          <input type="number" id="dm-new-amount" placeholder="Borç (TL)" style="width:110px;">
+          <input type="number" id="dm-new-paid-amt" placeholder="Ödenen (TL)" style="width:110px;">
+          <button class="btn btn-gold" id="dm-add-row">+ Ekle</button>
+        </div>
+      </div>
+
+      <div id="dm-list" style="max-height:240px; overflow-y:auto; margin:10px 0; font-size:13px;"></div>
+      <div class="row" style="justify-content:space-between;">
+        <button class="btn btn-red" id="dm-delete">Borçluyu Kaldır</button>
+        <button class="btn btn-dark" onclick="document.getElementById('debt-modal').classList.remove('open')">Kapat</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const { ipcRenderer } = require('electron');
+    const fs = require('fs');
+
+    let connectedPeer = null;
+    let pdfs = JSON.parse(localStorage.getItem('sc_pdfs') || '[]');
+    let selectedPdfId = pdfs[0]?.id || null;
+    let debtors = JSON.parse(localStorage.getItem('sc_debtors') || '[]');
+    let savedDevices = JSON.parse(localStorage.getItem('sc_devices') || '[]');
+    let chatHistory = JSON.parse(localStorage.getItem('sc_chat') || '[]');
+    let quickAlerts = JSON.parse(localStorage.getItem('sc_alerts') || '["🔔 Müvekkil geldi, bekleme salonunda.","🚨 Acil görüşme talep ediliyor!","✍️ İmza bekleyen evrak var."]');
+    let myProfile = localStorage.getItem('sc_profile') || 'Avukat PC';
+    let activeDebtorId = null;
+
+    let deceasedConfig = JSON.parse(localStorage.getItem('sc_deceased_cfg') || '{"urls":[],"pdfName":"","names":[],"bulkText":"","autoDaily":true,"lastCheckDate":""}');
+    let deceasedMatches = JSON.parse(localStorage.getItem('sc_deceased_matches') || '[]');
+
+    let agendaItems = JSON.parse(localStorage.getItem('sc_agenda') || '[]');
+    let taskItems = JSON.parse(localStorage.getItem('sc_tasks_v2') || '[]');
+
+    const nowInit = new Date();
+    let mealYear = nowInit.getFullYear();
+    let mealMonth = nowInit.getMonth();
+    let mealPrice = Number(localStorage.getItem('sc_meal_price') || 120);
+    let mealEntries = JSON.parse(localStorage.getItem('sc_meal_entries') || '{}');
+
+    function todayISO() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    window.onload = () => {
+      document.getElementById('ag-date').value = todayISO();
+      document.getElementById('task-date').value = todayISO();
+      document.getElementById('meal-price').value = mealPrice;
+
+      updateProfileUI();
+      renderQuickAlerts();
+      renderSavedDevices();
+      renderChatHistory();
+      renderPDFs();
+      renderDebtors();
+      initDeceasedUI();
+      renderMealCalendar();
+      startClock();
+      renderAgenda();
+      renderTasks();
+      updateHomeDashboard();
+      checkDailyUnpaidDebtorNotifications();
+      checkDueAgendaNotifications();
+
+      document.getElementById('notif-status').textContent = localStorage.getItem('sc_notif_enabled') === '1' ? 'Aktif ✅' : 'İzin Bekleniyor';
+      if (!localStorage.getItem('sc_notif_asked')) document.getElementById('perm-modal').classList.add('open');
+    };
+
+    function showPage(id, btn) {
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      const pageEl = document.getElementById('page-' + id);
+      if (pageEl) pageEl.classList.add('active');
+      const targetBtn = btn || document.getElementById('nav-' + id);
+      if (targetBtn) targetBtn.classList.add('active');
+      if (id === 'anamenu') { updateHomeDashboard(); renderAgenda(); renderTasks(); }
+      if (id === 'yaklasan') renderUpcomingPayments();
+      if (id === 'yemek') renderMealCalendar();
+    }
+
+    ipcRenderer.on('navigate-page', (_e, pageId) => showPage(pageId || 'anamenu'));
+
+    async function checkUpdates() {
+      const res = await ipcRenderer.invoke('check-for-updates');
+      if (res && res.ok === false) document.getElementById('update-status-text').textContent = res.message;
+    }
+    async function downloadUpdate() { document.getElementById('btn-download-update').disabled = true; await ipcRenderer.invoke('download-update'); }
+    function installUpdate() { ipcRenderer.send('install-update-now'); }
+    ipcRenderer.on('update-status', (_e, info) => {
+      document.getElementById('update-status-text').textContent = info.message;
+      const dlBtn = document.getElementById('btn-download-update');
+      const instBtn = document.getElementById('btn-install-update');
+      const notesEl = document.getElementById('update-notes');
+      dlBtn.style.display = info.state === 'available' ? 'inline-block' : 'none';
+      dlBtn.disabled = false;
+      instBtn.style.display = info.state === 'downloaded' ? 'inline-block' : 'none';
+      if (info.notes) { notesEl.style.display = 'block'; notesEl.textContent = info.notes; }
+    });
+
+    function closePermModal() { localStorage.setItem('sc_notif_asked', '1'); document.getElementById('perm-modal').classList.remove('open'); }
+    function showToast(title, body, targetPage = 'anamenu') {
+      const stack = document.getElementById('toast-stack');
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.innerHTML = `<div style="font-weight:bold; color:var(--gold);">${title}</div><div style="margin-top:2px;">${body}</div>`;
+      el.onclick = () => { showPage(targetPage); el.remove(); };
+      stack.appendChild(el);
+      setTimeout(() => el.remove(), 5500);
+    }
+    async function notifyUser(title, body, targetPage = 'anamenu') {
+      showToast(title, body, targetPage);
+      try {
+        const res = await ipcRenderer.invoke('show-notification', { title, body, targetPage });
+        if (res && res.supported) { localStorage.setItem('sc_notif_enabled', '1'); document.getElementById('notif-status').textContent = 'Aktif ✅'; }
+      } catch (_) {}
+    }
+    function requestNotifPermission() { localStorage.setItem('sc_notif_enabled', '1'); notifyUser('SC Hukuk Otomasyonu', 'Bildirimler aktif.', 'anamenu'); }
+
+    function updateProfileUI() { document.getElementById('profile-name').textContent = myProfile; document.getElementById('profile-initial').textContent = myProfile.charAt(0).toUpperCase(); }
+    function editProfile() { const n = prompt('Profil adı:', myProfile); if (n && n.trim()) { myProfile = n.trim(); localStorage.setItem('sc_profile', myProfile); updateProfileUI(); } }
+    function scanNetwork() { document.getElementById('found-devices').innerHTML = '<span style="color:var(--muted)">Ağ taranıyor...</span>'; ipcRenderer.send('scan-network', { profileName: myProfile }); }
+    ipcRenderer.on('device-found', (_e, dev) => {
+      const box = document.getElementById('found-devices');
+      if (box.innerText.includes('taranıyor')) box.innerHTML = '';
+      if (document.getElementById('dev-' + dev.ip)) return;
+      const el = document.createElement('div');
+      el.id = 'dev-' + dev.ip;
+      el.style.cssText = 'padding:6px; background:#1e293b; border-radius:6px; margin-top:4px; cursor:pointer; border:1px solid var(--border);';
+      el.innerHTML = `💻 ${dev.name}<br><small style="color:var(--muted)">${dev.ip} - Bağlan</small>`;
+      el.onclick = () => connectToPeer(dev);
+      box.appendChild(el);
+    });
+    function connectManual() { const ip = document.getElementById('manual-ip').value.trim(); const name = document.getElementById('manual-name').value.trim() || ip; if (!ip) return; connectToPeer({ ip, name }); }
+    function connectToPeer(dev) {
+      connectedPeer = dev;
+      if (!savedDevices.some(d => d.ip === dev.ip)) { savedDevices.push(dev); localStorage.setItem('sc_devices', JSON.stringify(savedDevices)); }
+      renderSavedDevices();
+      document.getElementById('conn-dot').classList.add('online');
+      document.getElementById('conn-text').textContent = `Bağlı: ${dev.name}`;
+      document.getElementById('disconnect-btn').style.display = 'inline-block';
+      document.getElementById('chat-title').textContent = `🟢 ${dev.name}`;
+      document.getElementById('chat-widget').classList.remove('minimized');
+    }
+    function disconnectPeer() { connectedPeer = null; document.getElementById('conn-dot').classList.remove('online'); document.getElementById('conn-text').textContent = 'Bağlı Cihaz Yok'; document.getElementById('disconnect-btn').style.display = 'none'; document.getElementById('chat-title').textContent = '💬 Sohbet (Kapalı)'; }
+    function renderSavedDevices() { const wrap = document.getElementById('saved-devices-list'); wrap.innerHTML = ''; savedDevices.forEach((d, i) => { const row = document.createElement('div'); row.className = 'pdf-item'; row.innerHTML = `<span>💻 <b>${d.name}</b> (${d.ip})</span><div class="row"><button class="btn btn-gold" onclick="connectToPeer(savedDevices[${i}])">Bağlan</button><button class="btn btn-red" onclick="removeSavedDevice(${i})">Sil</button></div>`; wrap.appendChild(row); }); }
+    function removeSavedDevice(i) { savedDevices.splice(i, 1); localStorage.setItem('sc_devices', JSON.stringify(savedDevices)); renderSavedDevices(); }
+    function clearSavedDevices() { disconnectPeer(); savedDevices = []; localStorage.setItem('sc_devices', '[]'); renderSavedDevices(); }
+
+    function renderQuickAlerts() { const box = document.getElementById('quick-alerts-box'); box.innerHTML = ''; quickAlerts.forEach((txt, i) => { const wrap = document.createElement('div'); wrap.className = 'row'; wrap.style.cssText = 'background:#0f172a; border:1px solid var(--border); padding:6px 8px; border-radius:6px;'; wrap.innerHTML = `<button class="btn btn-gold" onclick="sendQuickAlert(quickAlerts[${i}])">${txt}</button><button class="btn btn-red" style="padding:4px 7px;" onclick="removeQuickAlert(${i})">✕</button>`; box.appendChild(wrap); }); }
+    function addQuickAlert() { const inp = document.getElementById('new-alert-text'); if (!inp.value.trim()) return; quickAlerts.push(inp.value.trim()); localStorage.setItem('sc_alerts', JSON.stringify(quickAlerts)); inp.value = ''; renderQuickAlerts(); }
+    function removeQuickAlert(i) { quickAlerts.splice(i, 1); localStorage.setItem('sc_alerts', JSON.stringify(quickAlerts)); renderQuickAlerts(); }
+    function toggleChat() { document.getElementById('chat-widget').classList.toggle('minimized'); }
+    function saveChat() { localStorage.setItem('sc_chat', JSON.stringify(chatHistory.slice(-200))); }
+    function renderChatHistory() { const body = document.getElementById('chat-body'); body.innerHTML = ''; chatHistory.forEach(m => { const div = document.createElement('div'); div.className = 'msg ' + m.dir; div.innerHTML = m.html; body.appendChild(div); }); body.scrollTop = body.scrollHeight; }
+    function pushChat(html, dir) { chatHistory.push({ html, dir }); saveChat(); renderChatHistory(); }
+    function sendChatMessage() { const inp = document.getElementById('chat-input'); const t = inp.value.trim(); if (!t) return; pushChat(t, 'out'); if (connectedPeer) ipcRenderer.send('send-to-peer', { ip: connectedPeer.ip, payload: { type: 'TEXT', from: myProfile, text: t } }); inp.value = ''; }
+    function sendQuickAlert(t) { pushChat(t, 'out'); document.getElementById('chat-widget').classList.remove('minimized'); notifyUser('Hızlı Bildirim', t, 'messenger'); if (connectedPeer) ipcRenderer.send('send-to-peer', { ip: connectedPeer.ip, payload: { type: 'ALERT', from: myProfile, text: t } }); }
+    function sendChatFile(input) { const f = input.files[0]; if (!f || !connectedPeer) return; const r = new FileReader(); r.onload = () => ipcRenderer.send('send-to-peer', { ip: connectedPeer.ip, payload: { type: 'FILE', from: myProfile, name: f.name, data: r.result } }); r.readAsDataURL(f); input.value = ''; }
+    function clearChatHistory() { chatHistory = []; saveChat(); renderChatHistory(); }
+    ipcRenderer.on('network-message', (_e, p) => { document.getElementById('chat-widget').classList.remove('minimized'); pushChat(p.type === 'FILE' ? `📎 <b>${p.from}:</b> <a href="${p.data}" download="${p.name}" style="color:var(--gold)">${p.name}</a>` : `<b>${p.from}:</b> ${p.text}`, 'in'); notifyUser(p.from, p.name || p.text, 'messenger'); });
+    ipcRenderer.on('network-error', (_e, msg) => showToast('Ağ Hatası', msg, 'messenger'));
+
+    function savePDFs() { localStorage.setItem('sc_pdfs', JSON.stringify(pdfs)); }
+    async function loadPDFs() { const s = await ipcRenderer.invoke('select-pdfs'); if (!s.length) return; pdfs = [...pdfs, ...s].sort((a,b)=>a.name.localeCompare(b.name,'tr')); selectedPdfId = pdfs[0].id; savePDFs(); renderPDFs(); }
+    function getSelectedPDF() { return pdfs.find(p => p.id === selectedPdfId) || null; }
+    function renderPDFs() { const q = document.getElementById('pdf-search').value.toLowerCase(); const list = document.getElementById('pdf-list'); list.innerHTML = ''; pdfs.filter(p => p.name.toLowerCase().includes(q)).forEach(p => { const div = document.createElement('div'); div.className = 'pdf-item clickable' + (p.id === selectedPdfId ? ' selected' : ''); div.innerHTML = `<span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">📄 ${p.name}</span>`; div.onclick = () => { selectedPdfId = p.id; renderPDFs(); }; list.appendChild(div); }); const cur = getSelectedPDF(); if (cur && fs.existsSync(cur.path)) { document.getElementById('selected-pdf-title').textContent = cur.name; document.getElementById('pdf-frame').src = cur.path; } else { document.getElementById('selected-pdf-title').textContent = 'Önizlemek için bir PDF seçin'; document.getElementById('pdf-frame').src = ''; } }
+    function renameSelectedPDF() { const cur = getSelectedPDF(); if (!cur) return; const n = prompt('Yeni ad:', cur.name); if (!n || !n.trim()) return; cur.name = n.trim().endsWith('.pdf') ? n.trim() : n.trim() + '.pdf'; pdfs.sort((a,b)=>a.name.localeCompare(b.name,'tr')); savePDFs(); renderPDFs(); }
+    function deleteSelectedPDF() { if (!selectedPdfId) return; pdfs = pdfs.filter(p => p.id !== selectedPdfId); selectedPdfId = pdfs[0]?.id || null; savePDFs(); renderPDFs(); }
+    function clearAllPDFs() { pdfs = []; selectedPdfId = null; savePDFs(); renderPDFs(); }
+    function printPDF() { const f = document.getElementById('pdf-frame'); if (f.contentWindow) f.contentWindow.print(); }
+    function sendSelectedPDF() { const cur = getSelectedPDF(); if (!cur || !connectedPeer || !fs.existsSync(cur.path)) return; ipcRenderer.send('send-to-peer', { ip: connectedPeer.ip, payload: { type: 'FILE', from: myProfile, name: cur.name, data: 'data:application/pdf;base64,' + fs.readFileSync(cur.path).toString('base64') } }); }
+
+    function getScheduleRemaining(s) {
+      const amt = Number(s.amount || 0);
+      const paidAmt = Number(s.paidAmount || 0);
+      if (s.paid) return 0;
+      return Math.max(0, amt - paidAmt);
+    }
+    function getRemainingDebt(d) {
+      return d.schedule.reduce((sum, s) => sum + getScheduleRemaining(s), 0);
+    }
+    function toggleDateMode() {
+      const mode = document.querySelector('input[name="dateMode"]:checked').value;
+      document.getElementById('single-date-box').style.display = mode === 'single' ? 'block' : 'none';
+      document.getElementById('monthly-date-box').style.display = mode === 'monthly' ? 'flex' : 'none';
+    }
+    function addDebtor() {
+      const name = document.getElementById('d-name').value.trim();
+      const surname = document.getElementById('d-surname').value.trim();
+      const phone = document.getElementById('d-phone').value.trim();
+      const amount = parseFloat(document.getElementById('d-amount').value);
+      const type = document.getElementById('d-type').value.trim() || 'Kira';
+      const mode = document.querySelector('input[name="dateMode"]:checked').value;
+      if (!name || !amount) return alert('Ad ve borç miktarı zorunludur.');
+      let schedule = [];
+      if (mode === 'single') {
+        schedule.push({ date: document.getElementById('d-single-date').value || todayISO(), amount, paidAmount: 0, paid: false });
+      } else {
+        const day = Math.min(28, Math.max(1, parseInt(document.getElementById('d-day').value) || 15));
+        const end = new Date(document.getElementById('d-end-date').value);
+        let cur = new Date(); cur.setDate(day);
+        while (cur <= end) { schedule.push({ date: cur.toISOString().split('T')[0], amount, paidAmount: 0, paid: false }); cur.setMonth(cur.getMonth() + 1); }
+      }
+      debtors.push({ id: Date.now(), name: `${name} ${surname}`.trim(), phone, type, schedule });
+      saveDebtors(); renderDebtors();
+      document.getElementById('d-name').value = ''; document.getElementById('d-surname').value = ''; document.getElementById('d-phone').value = ''; document.getElementById('d-amount').value = '';
+    }
+    function saveDebtors() { localStorage.setItem('sc_debtors', JSON.stringify(debtors)); }
+    function clearActiveDebtors() { debtors = debtors.filter(d => getRemainingDebt(d) <= 0); saveDebtors(); renderDebtors(); }
+    function clearSettledDebtors() { debtors = debtors.filter(d => getRemainingDebt(d) > 0); saveDebtors(); renderDebtors(); }
+
+    function renderDebtors() {
+      const activeGrid = document.getElementById('debt-grid');
+      const settledGrid = document.getElementById('settled-grid');
+      activeGrid.innerHTML = ''; settledGrid.innerHTML = '';
+      const activeList = debtors.filter(d => getRemainingDebt(d) > 0);
+      const settledList = debtors.filter(d => getRemainingDebt(d) <= 0);
+      document.getElementById('active-debt-count').textContent = activeList.length;
+      document.getElementById('settled-debt-count').textContent = settledList.length;
+
+      activeList.forEach(d => {
+        const totalDebt = d.schedule.reduce((a, b) => a + Number(b.amount || 0), 0);
+        const totalPaid = d.schedule.reduce((a, b) => a + (b.paid ? Number(b.amount || 0) : Number(b.paidAmount || 0)), 0);
+        const rem = getRemainingDebt(d);
+        const box = document.createElement('div');
+        box.className = 'debt-box';
+        box.innerHTML = `
+          <div style="font-weight:bold;">${d.name}</div>
+          <div style="font-size:12px; color:var(--muted);">${d.phone ? '📞 ' + d.phone + ' • ' : ''}${d.type}</div>
+          <div class="debt-amount">${rem.toLocaleString('tr-TR')} TL Kalan</div>
+          <div style="font-size:11px; color:var(--green);">Ödenen: ${totalPaid.toLocaleString('tr-TR')} / ${totalDebt.toLocaleString('tr-TR')} TL</div>
+        `;
+        box.onclick = () => openDebtorModal(d.id);
+        activeGrid.appendChild(box);
+      });
+
+      settledList.forEach(d => {
+        const box = document.createElement('div');
+        box.className = 'debt-box settled';
+        box.innerHTML = `<div style="font-weight:bold;">✅ ${d.name}</div><div style="font-size:12px; color:var(--muted);">${d.type}</div><div class="debt-amount">0 TL (Tamamlandı)</div>`;
+        box.onclick = () => openDebtorModal(d.id);
+        settledGrid.appendChild(box);
+      });
+
+      renderUpcomingPayments();
+      updateHomeDashboard();
+    }
+
+    function openDebtorModal(id) {
+      activeDebtorId = id;
+      const d = debtors.find(x => x.id === id);
+      if (!d) return;
+      const rem = getRemainingDebt(d);
+      const totalPaid = d.schedule.reduce((a, b) => a + (b.paid ? Number(b.amount || 0) : Number(b.paidAmount || 0)), 0);
+      document.getElementById('dm-title').textContent = `${d.name} (${d.type})`;
+      document.getElementById('dm-total').textContent = `Kalan: ${rem.toLocaleString('tr-TR')} TL • Ödenen: ${totalPaid.toLocaleString('tr-TR')} TL`;
+      document.getElementById('dm-edit-name').value = d.name;
+      document.getElementById('dm-edit-phone').value = d.phone || '';
+      document.getElementById('dm-edit-type').value = d.type;
+
+      const list = document.getElementById('dm-list');
+      list.innerHTML = '';
+      d.schedule.forEach((s, idx) => {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:6px; padding:8px 0; border-bottom:1px solid var(--border); flex-wrap:wrap;';
+        const curPaid = s.paid ? Number(s.amount || 0) : Number(s.paidAmount || 0);
+        row.innerHTML = `
+          <div>
+            <b>${s.date}</b> — Borç: <b>${Number(s.amount).toLocaleString('tr-TR')} TL</b>
+            <span style="color:var(--green); margin-left:6px;">(Kalan: ${getScheduleRemaining(s).toLocaleString('tr-TR')} TL)</span>
+          </div>
+          <div class="row">
+            <input type="number" id="paid-inp-${idx}" value="${curPaid}" min="0" style="width:95px; padding:4px 6px;" title="Ödenen tutar">
+            <button class="btn btn-blue" style="padding:4px 8px;" onclick="savePartialPayment(${id}, ${idx})">Ödeme Kaydet</button>
+            <label><input type="checkbox" ${s.paid ? 'checked' : ''} onchange="togglePaid(${id}, ${idx})"> Tamamı</label>
+            <button class="btn btn-red" style="padding:3px 7px;" onclick="deleteScheduleRow(${id}, ${idx})">✕</button>
+          </div>
+        `;
+        list.appendChild(row);
+      });
+
+      document.getElementById('dm-save-info').onclick = () => {
+        d.name = document.getElementById('dm-edit-name').value.trim() || d.name;
+        d.phone = document.getElementById('dm-edit-phone').value.trim();
+        d.type = document.getElementById('dm-edit-type').value.trim() || d.type;
+        saveDebtors(); renderDebtors(); openDebtorModal(id);
+      };
+      document.getElementById('dm-add-row').onclick = () => {
+        const dt = document.getElementById('dm-new-date').value || todayISO();
+        const amt = parseFloat(document.getElementById('dm-new-amount').value);
+        const paidAmt = Math.max(0, parseFloat(document.getElementById('dm-new-paid-amt').value) || 0);
+        if (!amt) return;
+        d.schedule.push({ date: dt, amount: amt, paidAmount: paidAmt, paid: paidAmt >= amt });
+        document.getElementById('dm-new-amount').value = ''; document.getElementById('dm-new-paid-amt').value = '';
+        saveDebtors(); renderDebtors(); openDebtorModal(id);
+      };
+      document.getElementById('dm-delete').onclick = () => {
+        debtors = debtors.filter(x => x.id !== id);
+        saveDebtors(); renderDebtors(); document.getElementById('debt-modal').classList.remove('open');
+      };
+      document.getElementById('debt-modal').classList.add('open');
+    }
+
+    function savePartialPayment(id, idx) {
+      const d = debtors.find(x => x.id === id);
+      const s = d.schedule[idx];
+      const val = Math.max(0, parseFloat(document.getElementById(`paid-inp-${idx}`).value) || 0);
+      s.paidAmount = val;
+      s.paid = val >= Number(s.amount || 0);
+      saveDebtors(); renderDebtors(); openDebtorModal(id);
+      showToast('Kısmi Ödeme Kaydedildi', `${d.name}: ${val.toLocaleString('tr-TR')} TL ödenmiş olarak işlendi.`, 'borclu');
+    }
+    function togglePaid(id, idx) {
+      const d = debtors.find(x => x.id === id);
+      const s = d.schedule[idx];
+      s.paid = !s.paid;
+      s.paidAmount = s.paid ? Number(s.amount || 0) : 0;
+      saveDebtors(); renderDebtors(); openDebtorModal(id);
+    }
+    function deleteScheduleRow(id, idx) {
+      const d = debtors.find(x => x.id === id);
+      d.schedule.splice(idx, 1);
+      saveDebtors(); renderDebtors(); openDebtorModal(id);
+    }
+
+    function renderUpcomingPayments() {
+      const days = parseInt(document.getElementById('upcoming-days')?.value || '7', 10);
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const items = [];
+      debtors.filter(d => getRemainingDebt(d) > 0).forEach(d => {
+        d.schedule.forEach(s => {
+          const rem = getScheduleRemaining(s);
+          if (rem <= 0) return;
+          const due = new Date(s.date); if (isNaN(due.getTime())) return; due.setHours(0, 0, 0, 0);
+          const diffDays = Math.round((due - today) / 86400000);
+          if (diffDays <= days) items.push({ debtor: d, item: s, rem, diffDays });
+        });
+      });
+      items.sort((a, b) => a.diffDays - b.diffDays);
+      document.getElementById('upcoming-debt-count').textContent = items.length;
+      const grid = document.getElementById('upcoming-grid');
+      if (!grid) return;
+      grid.innerHTML = '';
+      items.forEach(({ debtor, item, rem, diffDays }) => {
+        const box = document.createElement('div');
+        box.className = 'debt-box';
+        box.innerHTML = `<div style="font-weight:bold;">${debtor.name}</div><div style="font-size:12px; color:var(--muted);">${item.date} • ${diffDays < 0 ? Math.abs(diffDays) + ' gün gecikmiş' : diffDays === 0 ? 'Bugün' : diffDays + ' gün kaldı'}</div><div class="debt-amount">${rem.toLocaleString('tr-TR')} TL Kalan</div>`;
+        box.onclick = () => openDebtorModal(debtor.id);
+        grid.appendChild(box);
+      });
+    }
+
+    function saveMealPrice() {
+      mealPrice = Math.max(0, parseFloat(document.getElementById('meal-price').value) || 0);
+      localStorage.setItem('sc_meal_price', String(mealPrice));
+      renderMealCalendar();
+    }
+    function changeMealMonth(delta) {
+      mealMonth += delta;
+      if (mealMonth < 0) { mealMonth = 11; mealYear--; }
+      if (mealMonth > 11) { mealMonth = 0; mealYear++; }
+      renderMealCalendar();
+    }
+    function clearMealMonth() {
+      const prefix = `${mealYear}-${String(mealMonth + 1).padStart(2, '0')}-`;
+      Object.keys(mealEntries).forEach(k => { if (k.startsWith(prefix)) delete mealEntries[k]; });
+      localStorage.setItem('sc_meal_entries', JSON.stringify(mealEntries));
+      renderMealCalendar();
+    }
+    function renderMealCalendar() {
+      const cal = document.getElementById('meal-calendar');
+      if (!cal) return;
+      const monthNames = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
+      document.getElementById('meal-month-label').textContent = `${monthNames[mealMonth]} ${mealYear}`;
+
+      const weekdays = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+      cal.innerHTML = weekdays.map(w => `<div class="meal-weekday">${w}</div>`).join('');
+
+      const firstDay = new Date(mealYear, mealMonth, 1);
+      const startOffset = (firstDay.getDay() + 6) % 7;
+      const daysInMonth = new Date(mealYear, mealMonth + 1, 0).getDate();
+      const todayKey = todayISO();
+
+      for (let i = 0; i < startOffset; i++) {
+        const empty = document.createElement('div');
+        empty.className = 'meal-day empty';
+        cal.appendChild(empty);
+      }
+
+      let checkedDays = 0, totalPeople = 0, totalAmount = 0;
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const key = `${mealYear}-${String(mealMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const entry = mealEntries[key] || { checked: false, count: 0 };
+        const countNum = Math.max(0, Number(entry.count || 0));
+        const sub = entry.checked ? countNum * mealPrice : 0;
+        if (entry.checked) { checkedDays++; totalPeople += countNum; totalAmount += sub; }
+
+        const cell = document.createElement('div');
+        cell.className = 'meal-day' + (entry.checked ? ' checked' : '') + (key === todayKey ? ' today' : '');
+        cell.innerHTML = `
+          <div class="meal-day-num">${day}</div>
+          <div class="meal-center">
+            <input type="checkbox" ${entry.checked ? 'checked' : ''} onchange="updateMealEntry('${key}', 'checked', this.checked)">
+            <input type="number" min="0" value="${countNum || ''}" placeholder="Kişi" oninput="updateMealEntry('${key}', 'count', this.value)">
+          </div>
+          <div class="meal-subtotal">${entry.checked ? sub.toLocaleString('tr-TR') + ' TL' : ''}</div>
+        `;
+        cal.appendChild(cell);
+      }
+
+      document.getElementById('meal-days-count').textContent = checkedDays;
+      document.getElementById('meal-people-count').textContent = totalPeople;
+      document.getElementById('meal-total-amount').textContent = `${totalAmount.toLocaleString('tr-TR')} TL`;
+      document.getElementById('meal-total-badge').textContent = `${totalAmount.toLocaleString('tr-TR')} TL`;
+    }
+    function updateMealEntry(key, field, value) {
+      const cur = mealEntries[key] || { checked: false, count: 0 };
+      if (field === 'checked') cur.checked = Boolean(value);
+      if (field === 'count') cur.count = Math.max(0, parseInt(value, 10) || 0);
+      mealEntries[key] = cur;
+      localStorage.setItem('sc_meal_entries', JSON.stringify(mealEntries));
+      renderMealCalendar();
+    }
+
+    function initDeceasedUI() {
+      if (Array.isArray(deceasedConfig.urls) && deceasedConfig.urls.length) document.getElementById('deceased-site-urls').value = deceasedConfig.urls.join('\n');
+      document.getElementById('deceased-bulk-names').value = deceasedConfig.bulkText || '';
+      document.getElementById('deceased-auto-daily').checked = deceasedConfig.autoDaily !== false;
+      document.getElementById('deceased-pdf-info').textContent = deceasedConfig.pdfName ? `${deceasedConfig.pdfName} (${(deceasedConfig.names || []).length} isim)` : 'PDF seçilmedi';
+      renderDeceasedMatches();
+    }
+    function parseBulkNames(text) {
+      return Array.from(new Set((text || '').split(/[\r\n,;]+/).map(s => s.trim()).filter(Boolean)));
+    }
+    function saveDeceasedConfig() {
+      deceasedConfig.urls = (document.getElementById('deceased-site-urls')?.value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      deceasedConfig.bulkText = document.getElementById('deceased-bulk-names')?.value || '';
+      deceasedConfig.autoDaily = document.getElementById('deceased-auto-daily')?.checked !== false;
+      localStorage.setItem('sc_deceased_cfg', JSON.stringify(deceasedConfig));
+    }
+    async function pickDeceasedPdf() {
+      const info = await ipcRenderer.invoke('select-single-pdf');
+      if (!info) return;
+      deceasedConfig.pdfName = info.name;
+      deceasedConfig.names = info.names || [];
+      saveDeceasedConfig();
+      initDeceasedUI();
+      showToast('PDF Okundu', `${info.name} içinden ${info.count} isim çıkarıldı.`, 'vefat');
+      runDeceasedCheck(true);
+    }
+    async function runDeceasedCheck(manualTrigger = false) {
+      saveDeceasedConfig();
+      const bulkNames = parseBulkNames(deceasedConfig.bulkText);
+      const statusEl = document.getElementById('deceased-status');
+      statusEl.textContent = 'MEBİS ve haber siteleri taranıyor...';
+      const res = await ipcRenderer.invoke('check-deceased-sources', {
+        urls: deceasedConfig.urls,
+        names: deceasedConfig.names,
+        manualNames: bulkNames
+      });
+      if (!res || !res.ok) { statusEl.textContent = res?.message || 'Kontrol başarısız.'; return; }
+      const existingIds = new Set(deceasedMatches.map(m => m.id));
+      for (const m of res.matches) {
+        if (!existingIds.has(m.id)) {
+          deceasedMatches.unshift(m);
+          notifyUser('🕯️ Vefat Eşleşmesi', `${m.name} — Yaş: ${m.age} (${m.sourceName})`, 'vefat');
+        }
+      }
+      deceasedMatches = deceasedMatches.slice(0, 300);
+      localStorage.setItem('sc_deceased_matches', JSON.stringify(deceasedMatches));
+      renderDeceasedMatches();
+      updateHomeDashboard();
+      const errNote = res.errors?.length ? ` | Erişilemeyen: ${res.errors.length}` : '';
+      statusEl.textContent = `Son kontrol: ${new Date().toLocaleTimeString('tr-TR')} (${res.checkedCount} isim, ${res.matches.length} eşleşme)${errNote}`;
+    }
+    function deleteDeceasedMatch(id) {
+      deceasedMatches = deceasedMatches.filter(m => m.id !== id);
+      localStorage.setItem('sc_deceased_matches', JSON.stringify(deceasedMatches));
+      renderDeceasedMatches();
+      updateHomeDashboard();
+    }
+    function clearDeceasedMatches() {
+      deceasedMatches = [];
+      localStorage.setItem('sc_deceased_matches', '[]');
+      renderDeceasedMatches();
+      updateHomeDashboard();
+    }
+    function renderDeceasedMatches() {
+      document.getElementById('deceased-match-count').textContent = deceasedMatches.length;
+      const box = document.getElementById('deceased-list');
+      box.innerHTML = '';
+      if (!deceasedMatches.length) { box.innerHTML = '<div style="font-size:12px; color:var(--muted);">Listelenen vefat kaydı yok.</div>'; return; }
+      deceasedMatches.forEach(m => {
+        const row = document.createElement('div');
+        row.className = 'pdf-item';
+        row.innerHTML = `
+          <div><b>🕯️ ${m.name}</b> — <span style="color:#f87171;">Yaş: ${m.age}</span> <small style="color:var(--muted);">(${m.sourceName || ''} • ${m.detectedAt})</small></div>
+          <button class="btn btn-red" onclick="deleteDeceasedMatch('${m.id.replace(/'/g, '')}')">Sil</button>
+        `;
+        box.appendChild(row);
+      });
+    }
+
+    function startClock() {
+      const tick = () => {
+        const now = new Date();
+        document.getElementById('clock-time').textContent = now.toLocaleTimeString('tr-TR');
+        document.getElementById('clock-date').textContent = now.toLocaleDateString('tr-TR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+      };
+      tick(); setInterval(tick, 1000);
+    }
+    function saveAgenda() { localStorage.setItem('sc_agenda', JSON.stringify(agendaItems)); }
+    function saveTasks() { localStorage.setItem('sc_tasks_v2', JSON.stringify(taskItems)); }
+
+    function addAgendaItem() {
+      const date = document.getElementById('ag-date').value || todayISO();
+      const time = document.getElementById('ag-time').value || '09:00';
+      const title = document.getElementById('ag-title').value.trim();
+      if (!title) return;
+      agendaItems.push({ id: Date.now(), date, time, title, done: false, notifiedDate: '' });
+      agendaItems.sort((a, b) => a.time.localeCompare(b.time));
+      saveAgenda(); document.getElementById('ag-title').value = '';
+      renderAgenda();
+      if (date === todayISO()) notifyUser('📅 Günlük Ajanda', `${time} — ${title}`, 'anamenu');
+    }
+    function toggleAgenda(id) { const it = agendaItems.find(x => x.id === id); if (!it) return; it.done = !it.done; saveAgenda(); renderAgenda(); }
+    function clearCompletedAgenda() { agendaItems = agendaItems.filter(x => !x.done); saveAgenda(); renderAgenda(); }
+    function renderAgenda() {
+      const box = document.getElementById('agenda-list');
+      const today = todayISO();
+      const items = agendaItems.filter(x => x.date === today);
+      box.innerHTML = '';
+      if (!items.length) { box.innerHTML = '<div style="font-size:12px; color:var(--muted);">Bugün için ajanda kaydı yok.</div>'; return; }
+      items.forEach(it => {
+        const row = document.createElement('div');
+        row.className = 'pdf-item';
+        row.style.opacity = it.done ? '0.6' : '1';
+        row.innerHTML = `<label style="display:flex; align-items:center; gap:8px; cursor:pointer; flex:1;"><input type="checkbox" ${it.done ? 'checked' : ''} onchange="toggleAgenda(${it.id})"><b style="color:var(--gold);">${it.time}</b><span style="${it.done ? 'text-decoration:line-through;' : ''}">${it.title}</span></label>`;
+        box.appendChild(row);
+      });
+    }
+    function checkDueAgendaNotifications() {
+      const today = todayISO();
+      const due = agendaItems.filter(x => x.date === today && !x.done && x.notifiedDate !== today);
+      if (!due.length) return;
+      due.forEach(x => { x.notifiedDate = today; });
+      saveAgenda();
+      notifyUser('📅 Bugünkü Ajanda Hatırlatması', due.map(x => `${x.time} ${x.title}`).join(' | '), 'anamenu');
+    }
+
+    function addTaskItem() {
+      const date = document.getElementById('task-date').value || todayISO();
+      const text = document.getElementById('task-text').value.trim();
+      if (!text) return;
+      taskItems.push({ id: Date.now(), date, text, done: false });
+      saveTasks(); document.getElementById('task-text').value = '';
+      renderTasks();
+    }
+    function toggleTask(id) { const it = taskItems.find(x => x.id === id); if (!it) return; it.done = !it.done; saveTasks(); renderTasks(); }
+    function clearAllTasks() { taskItems = []; saveTasks(); renderTasks(); }
+    function renderTasks() {
+      const box = document.getElementById('task-list');
+      const today = todayISO();
+      const items = taskItems.filter(x => x.date === today);
+      box.innerHTML = '';
+      if (!items.length) { box.innerHTML = '<div style="font-size:12px; color:var(--muted);">Bugün tarihli hatırlatma yok.</div>'; return; }
+      items.forEach(it => {
+        const row = document.createElement('div');
+        row.className = 'pdf-item';
+        row.innerHTML = `<label style="display:flex; align-items:center; gap:8px; cursor:pointer; flex:1;"><input type="checkbox" ${it.done ? 'checked' : ''} onchange="toggleTask(${it.id})"><span style="${it.done ? 'text-decoration:line-through; color:var(--muted);' : ''}">${it.text}</span></label>`;
+        box.appendChild(row);
+      });
+    }
+
+    function updateHomeDashboard() {
+      document.getElementById('kpi-active').textContent = debtors.filter(d => getRemainingDebt(d) > 0).length;
+      document.getElementById('kpi-upcoming').textContent = parseInt(document.getElementById('upcoming-debt-count')?.textContent || '0', 10);
+      document.getElementById('kpi-settled').textContent = debtors.filter(d => getRemainingDebt(d) <= 0).length;
+      document.getElementById('kpi-deceased').textContent = deceasedMatches.length;
+    }
+
+    function checkDailyUnpaidDebtorNotifications() {
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const todayKey = todayISO();
+      if (localStorage.getItem('sc_last_debt_notif_day') === todayKey) return;
+      const dueUnpaid = [];
+      debtors.filter(d => getRemainingDebt(d) > 0).forEach(d => {
+        d.schedule.forEach(s => {
+          const rem = getScheduleRemaining(s);
+          if (rem <= 0) return;
+          const due = new Date(s.date); if (isNaN(due.getTime())) return; due.setHours(0, 0, 0, 0);
+          if (due <= today) dueUnpaid.push({ name: d.name, rem });
+        });
+      });
+      if (!dueUnpaid.length) return;
+      const total = dueUnpaid.reduce((a, b) => a + b.rem, 0);
+      localStorage.setItem('sc_last_debt_notif_day', todayKey);
+      notifyUser('⏰ Günlük Ödenmemiş Borç Uyarısı', `${dueUnpaid.length} kayıt (Kalan: ${total.toLocaleString('tr-TR')} TL)`, 'anamenu');
+    }
+  </script>
 </body>
 </html>
