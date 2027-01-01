@@ -1,283 +1,294 @@
-const { app, BrowserWindow, ipcMain, dialog, Notification, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Notification, dialog } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const path = require('path');
-const fs = require('fs');
-const os = require('os');
-const net = require('net');
 const dgram = require('dgram');
-const crypto = require('crypto');
-const { registerSetup } = require('./src/setup-main');
+const net = require('net');
+const os = require('os');
+const fs = require('fs');
+const https = require('https');
+const http = require('http');
 
-const DISCOVERY_PORT = 41234; // UDP: cihaz bulma
-const MESSAGE_PORT = 41235;   // TCP: mesaj ve dosya
-const MAX_FILE_MB = 25;
+const APP_ID = 'com.schukuk.otomasyon';
+const UDP_PORT = 41234;
+const TCP_PORT = 41235;
 
-let win = null;
-let config = null;
-let debtors = [];
-let vekaletler = [];
-let messages = [];
-const peers = new Map();
-let udp = null;
+const DEFAULT_DECEASED_SOURCES = [
+  { name: 'Karaman MEBİS', url: 'http://web.karaman.bel.tr:571/Mebis/VefatListesi.aspx' },
+  { name: 'Karaman Son Dakika', url: 'https://www.karamansondakka.com/vefat-edenler/' },
+  { name: 'Karaman Postası', url: 'https://www.karamanpostasi.com/vefat-edenler' },
+  { name: 'Karaman Benim', url: 'https://karamanbenim.com/vefat' },
+  { name: 'Karaman Haber', url: 'https://www.karamanhaber.com/bugun-3-hemsehrimiz-defnedildi' },
+  { name: 'Karaman Gündem', url: 'https://www.karamangundem.com/kmu-rektor-yardimcisi-uysalin-aci-gunu/473945' }
+];
 
-app.setAppUserModelId('com.sc.hukuk'); // Windows bildirimleri için
+let mainWindow;
+let splashWindow;
+let udpSocket;
+let tcpServer;
 
-// ---------- Veri yardımcıları ----------
-const dataPath = (name) => path.join(app.getPath('userData'), name);
-const readJSON = (name, fallback) => {
-  try { return JSON.parse(fs.readFileSync(dataPath(name), 'utf8')); } catch { return fallback; }
-};
-const writeJSON = (name, data) => fs.writeFileSync(dataPath(name), JSON.stringify(data, null, 2));
-const saveConfig = () => writeJSON('config.json', config);
-const saveMessage = (msg) => { messages.push(msg); writeJSON('mesajlar.json', messages); return msg; };
+if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
 
-function loadAll() {
-  for (const d of ['vekaletler', 'gelen']) fs.mkdirSync(dataPath(d), { recursive: true });
-  config = readJSON('config.json', null) || {
-    id: crypto.randomUUID(),
-    deviceName: os.hostname(),
-    networkKey: 'SC-DEGISTIRIN-2026', // Tüm bilgisayarlarda aynı olmalı
-    notifications: false,
-    savedDevices: [],
-  };
-  debtors = readJSON('borclular.json', []);
-  vekaletler = readJSON('vekaletler.json', []);
-  messages = readJSON('mesajlar.json', []);
-  saveConfig();
+function getLocalIP() {
+  const interfaces = os.networkInterfaces();
+  for (const name of Object.keys(interfaces)) {
+    for (const iface of interfaces[name]) {
+      if (iface.family === 'IPv4' && !iface.internal) return iface.address;
+    }
+  }
+  return '127.0.0.1';
 }
 
-// ---------- Güvenlik: HMAC imzası ----------
-const sign = (payload) =>
-  crypto.createHmac('sha256', config.networkKey).update(JSON.stringify(payload)).digest('hex');
-
-function verify(payload, sig) {
-  try {
-    const a = Buffer.from(sign(payload), 'hex');
-    const b = Buffer.from(String(sig), 'hex');
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
-  } catch { return false; }
-}
-
-// ---------- Cihaz bulma (UDP yayını) ----------
-function startDiscovery() {
-  udp = dgram.createSocket({ type: 'udp4', reuseAddr: true });
-
-  udp.on('message', (msg, rinfo) => {
-    try {
-      const env = JSON.parse(msg.toString('utf8'));
-      const p = env.payload;
-      if (!p || p.id === config.id || !verify(p, env.sig)) return;
-      peers.set(p.id, { id: p.id, name: p.name, port: p.port, address: rinfo.address, seen: Date.now() });
-    } catch {}
+function createWindows() {
+  splashWindow = new BrowserWindow({
+    width: 800, height: 450, frame: false, transparent: true, alwaysOnTop: true,
+    resizable: false, center: true, show: false,
+    webPreferences: { nodeIntegration: true, contextIsolation: false }
   });
+  splashWindow.loadFile('splash.html');
+  splashWindow.once('ready-to-show', () => splashWindow && !splashWindow.isDestroyed() && splashWindow.show());
 
-  udp.bind(DISCOVERY_PORT, () => udp.setBroadcast(true));
-
-  setInterval(() => {
-    const payload = { id: config.id, name: config.deviceName, port: MESSAGE_PORT };
-    const buf = Buffer.from(JSON.stringify({ payload, sig: sign(payload) }));
-    udp.send(buf, 0, buf.length, DISCOVERY_PORT, '255.255.255.255', () => {});
-  }, 3000);
-
-  setInterval(() => {
-    for (const [id, p] of peers) if (Date.now() - p.seen > 12000) peers.delete(id);
-  }, 4000);
+  mainWindow = new BrowserWindow({
+    width: 1380, height: 880, minWidth: 1024, minHeight: 700,
+    backgroundColor: '#0f172a', title: 'SC Hukuk Otomasyonu', show: false,
+    webPreferences: { nodeIntegration: true, contextIsolation: false }
+  });
+  mainWindow.setMenuBarVisibility(false);
+  mainWindow.loadFile('index.html');
 }
 
-// ---------- Mesaj sunucusu (TCP) ----------
-function startServer() {
-  const LIMIT = MAX_FILE_MB * 1024 * 1024 * 1.4 + 1024 * 1024;
+function openMainWindow(targetPage = 'anamenu') {
+  if (splashWindow && !splashWindow.isDestroyed()) { splashWindow.close(); splashWindow = null; }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    mainWindow.webContents.send('navigate-page', targetPage);
+  }
+}
 
-  net.createServer((socket) => {
-    let chunks = Buffer.alloc(0);
-    socket.on('data', (c) => {
-      chunks = Buffer.concat([chunks, c]);
-      let i;
-      while ((i = chunks.indexOf(10)) !== -1) {
-        const line = chunks.subarray(0, i).toString('utf8');
-        chunks = chunks.subarray(i + 1);
-        handleEnvelope(line);
+function sendToRenderer(channel, data) {
+  if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) {
+    mainWindow.webContents.send(channel, data);
+  }
+}
+
+function triggerNativeNotification(title, body, targetPage = 'anamenu') {
+  try {
+    if (Notification.isSupported()) {
+      const notif = new Notification({ title: title || 'SC Hukuk Otomasyonu', body: body || '', silent: false });
+      notif.on('click', () => openMainWindow(targetPage || 'anamenu'));
+      notif.show();
+      return true;
+    }
+  } catch (err) {
+    console.error('Bildirim hatası:', err);
+  }
+  return false;
+}
+
+function setupAutoUpdater() {
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('checking-for-update', () => sendToRenderer('update-status', { state: 'checking', message: 'GitHub güncellemeleri kontrol ediliyor...' }));
+  autoUpdater.on('update-available', (info) => sendToRenderer('update-status', { state: 'available', version: info.version, notes: typeof info.releaseNotes === 'string' ? info.releaseNotes : '', message: `Yeni sürüm bulundu: v${info.version}` }));
+  autoUpdater.on('update-not-available', (info) => sendToRenderer('update-status', { state: 'up-to-date', version: info.version, message: `Uygulama güncel (v${info.version}).` }));
+  autoUpdater.on('download-progress', (p) => sendToRenderer('update-status', { state: 'downloading', percent: Math.round(p.percent), message: `Güncelleme indiriliyor: %${Math.round(p.percent)}` }));
+  autoUpdater.on('update-downloaded', (info) => sendToRenderer('update-status', { state: 'downloaded', version: info.version, message: `v${info.version} indirildi. Kurmak için yeniden başlatın.` }));
+  autoUpdater.on('error', (err) => sendToRenderer('update-status', { state: 'error', message: `Güncelleme hatası: ${err.message}` }));
+}
+
+function startNetworkServices() {
+  udpSocket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+  udpSocket.on('message', (msg, rinfo) => {
+    try {
+      const data = JSON.parse(msg.toString());
+      const myIp = getLocalIP();
+      if (data.type === 'DISCOVER_PING' && rinfo.address !== myIp) {
+        const reply = JSON.stringify({ type: 'DISCOVER_PONG', name: data.profileName || os.hostname(), hostname: os.hostname(), ip: myIp });
+        udpSocket.send(reply, rinfo.port, rinfo.address);
+      } else if (data.type === 'DISCOVER_PONG' && rinfo.address !== myIp) {
+        sendToRenderer('device-found', { name: data.name || data.hostname, ip: rinfo.address });
       }
-      if (chunks.length > LIMIT) socket.destroy();
+    } catch (_) {}
+  });
+  udpSocket.bind(UDP_PORT, () => { try { udpSocket.setBroadcast(true); } catch (_) {} });
+
+  tcpServer = net.createServer((socket) => {
+    let buffer = '';
+    socket.on('data', (chunk) => {
+      buffer += chunk.toString();
+      while (buffer.includes('<<EOF_SC>>')) {
+        const idx = buffer.indexOf('<<EOF_SC>>');
+        const raw = buffer.slice(0, idx);
+        buffer = buffer.slice(idx + '<<EOF_SC>>'.length);
+        try { sendToRenderer('network-message', JSON.parse(raw)); } catch (_) {}
+      }
     });
     socket.on('error', () => {});
-  }).listen(MESSAGE_PORT, '0.0.0.0');
-}
-
-function handleEnvelope(line) {
-  let env;
-  try { env = JSON.parse(line); } catch { return; }
-  const p = env.payload;
-  if (!p || !p.from || !verify(p, env.sig)) return;
-
-  let fileName = null;
-  let filePath = null;
-  if (p.file) {
-    fileName = path.basename(p.file.name).replace(/[^A-Za-z0-9._\- ğüşıöçĞÜŞİÖÇ]/g, '_');
-    filePath = path.join(dataPath('gelen'), `${Date.now()}_${fileName}`);
-    fs.writeFileSync(filePath, Buffer.from(p.file.data, 'base64'));
-  }
-
-  const msg = saveMessage({
-    id: crypto.randomUUID(),
-    peerId: p.from.id,
-    peerName: p.from.name,
-    dir: 'in',
-    kind: p.kind || 'chat',
-    text: p.text || '',
-    fileName,
-    filePath,
-    time: new Date().toISOString(),
   });
-
-  win?.webContents.send('message:received', msg);
-  notifyOS(`${p.from.name} mesaj gönderdi`, fileName ? `Dosya: ${fileName}` : msg.text);
+  tcpServer.listen(TCP_PORT, '0.0.0.0');
 }
 
-function sendEnvelope(peer, payload) {
-  const full = { ...payload, from: { id: config.id, name: config.deviceName } };
+function fetchUrlText(targetUrl) {
   return new Promise((resolve, reject) => {
-    const sock = net.createConnection({ host: peer.address, port: peer.port }, () => {
-      sock.end(JSON.stringify({ payload: full, sig: sign(full) }) + '\n', resolve);
-    });
-    sock.on('error', reject);
-    sock.setTimeout(15000, () => sock.destroy(new Error('Bağlantı zaman aşımına uğradı.')));
-  });
-}
-
-async function sendChat(peerId, text = '', filePath = null, kind = 'chat') {
-  const peer = peers.get(peerId);
-  if (!peer) throw new Error('Cihaz ağda bulunamadı (çevrimdışı olabilir).');
-
-  const payload = { kind, text };
-  let fileName = null;
-  if (filePath) {
-    if (fs.statSync(filePath).size > MAX_FILE_MB * 1024 * 1024)
-      throw new Error(`Dosya en fazla ${MAX_FILE_MB} MB olabilir.`);
-    fileName = path.basename(filePath);
-    payload.file = { name: fileName, data: fs.readFileSync(filePath).toString('base64') };
-  }
-
-  await sendEnvelope(peer, payload);
-  return saveMessage({
-    id: crypto.randomUUID(), peerId, peerName: peer.name, dir: 'out', kind,
-    text, fileName, filePath, time: new Date().toISOString(),
-  });
-}
-
-// ---------- Bildirim ----------
-function notifyOS(title, body) {
-  if (config.notifications && Notification.isSupported()) {
-    new Notification({ title, body }).show();
-  }
-}
-
-// ---------- Pencere ----------
-function createWindow() {
-  win = new BrowserWindow({
-    width: 1400,
-    height: 880,
-    minWidth: 1100,
-    minHeight: 700,
-    title: 'SC Hukuk Otomasyonu',
-    backgroundColor: '#0d1520',
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      webviewTag: true,
-    },
-  });
-  win.loadFile(path.join(__dirname, 'src', 'index.html'));
-}
-
-// ---------- IPC ----------
-function registerIpc() {
-  ipcMain.handle('state:get', () => ({ config, debtors, vekaletler, messages }));
-
-  ipcMain.handle('debtors:save', (_e, list) => {
-    debtors = list;
-    writeJSON('borclular.json', debtors);
-    return true;
-  });
-
-  ipcMain.handle('config:set', (_e, patch) => {
-    config = { ...config, ...patch };
-    saveConfig();
-    return config;
-  });
-
-  ipcMain.handle('device:save', (_e, { id, name }) => {
-    config.savedDevices = [...config.savedDevices.filter((d) => d.id !== id), { id, name }];
-    saveConfig();
-    return config;
-  });
-
-  ipcMain.handle('device:remove', (_e, id) => {
-    config.savedDevices = config.savedDevices.filter((d) => d.id !== id);
-    saveConfig();
-    return config;
-  });
-
-  ipcMain.handle('peers:list', () =>
-    [...peers.values()].map(({ id, name, address, port }) => ({ id, name, address, port })));
-
-  ipcMain.handle('chat:send', (_e, args) =>
-    sendChat(args.peerId, args.text, args.filePath, args.kind));
-
-  ipcMain.handle('file:pick', async () => {
-    const r = await dialog.showOpenDialog(win, { properties: ['openFile'] });
-    return r.canceled ? null : r.filePaths[0];
-  });
-
-  ipcMain.handle('file:open', (_e, p) => shell.openPath(p));
-
-  ipcMain.handle('vekalet:import', async () => {
-    const r = await dialog.showOpenDialog(win, {
-      properties: ['openFile', 'multiSelections'],
-      filters: [{ name: 'PDF', extensions: ['pdf'] }],
-    });
-    if (!r.canceled) {
-      for (const src of r.filePaths) {
-        const name = path.basename(src).replace(/\.pdf$/i, '');
-        const dest = dataPath(path.join('vekaletler', `${Date.now()}_${Math.random().toString(36).slice(2, 7)}.pdf`));
-        fs.copyFileSync(src, dest);
-        vekaletler.push({ id: crypto.randomUUID(), name, path: dest, addedAt: Date.now() });
+    const client = targetUrl.startsWith('https://') ? https : http;
+    const req = client.get(targetUrl, { headers: { 'User-Agent': 'Mozilla/5.0 SC-Hukuk-Otomasyonu' }, timeout: 12000 }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        return resolve(fetchUrlText(new URL(res.headers.location, targetUrl).toString()));
       }
-      writeJSON('vekaletler.json', vekaletler);
-    }
-    return vekaletler;
-  });
-
-  ipcMain.handle('vekalet:delete', (_e, id) => {
-    const v = vekaletler.find((x) => x.id === id);
-    if (v) {
-      try { fs.unlinkSync(v.path); } catch {}
-      vekaletler = vekaletler.filter((x) => x.id !== id);
-      writeJSON('vekaletler.json', vekaletler);
-    }
-    return vekaletler;
-  });
-
-  ipcMain.handle('notify', (_e, { title, body }) => notifyOS(title, body));
-
-  ipcMain.handle('notify:permission', () => {
-    config.notifications = Notification.isSupported();
-    saveConfig();
-    if (config.notifications) {
-      new Notification({ title: 'SC Hukuk Otomasyonu', body: 'Bildirimler açıldı.' }).show();
-    }
-    return config.notifications;
+      if (res.statusCode !== 200) return reject(new Error(`HTTP ${res.statusCode}`));
+      let data = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => { data += chunk; });
+      res.on('end', () => resolve(data));
+    });
+    req.on('timeout', () => { req.destroy(); reject(new Error('Zaman aşımı')); });
+    req.on('error', reject);
   });
 }
 
-// ---------- Uygulama yaşam döngüsü ----------
+async function extractPdfText(pdfPath) {
+  const buf = fs.readFileSync(pdfPath);
+  try {
+    const pdfParse = require('pdf-parse');
+    const parsed = await pdfParse(buf);
+    if (parsed && parsed.text) return parsed.text;
+  } catch (_) {}
+  const raw = buf.toString('latin1');
+  return (raw.match(/[A-Za-zÇçĞğİıÖöŞşÜü\s]{3,}/g) || []).join(' ');
+}
+
+function normalizeTr(str) {
+  return (str || '').toLowerCase()
+    .replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ş/g, 's')
+    .replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ç/g, 'c')
+    .replace(/\s+/g, ' ').trim();
+}
+
+function extractNamesFromText(text) {
+  const candidates = new Set();
+  const lines = (text || '').split(/\r?\n/);
+  const nameRegex = /\b([A-ZÇĞİÖŞÜ][a-zçğıöşü]{1,})\s+([A-ZÇĞİÖŞÜ][a-zçğıöşü]{1,})\b/g;
+  for (const line of lines) {
+    let m;
+    while ((m = nameRegex.exec(line)) !== null) {
+      const full = `${m[1]} ${m[2]}`.trim();
+      if (!/^(Sayfa|Tarih|Tutar|Dosya|Borclu|Borçlu|Vefat|Ilan|İlan|No)$/i.test(m[1])) candidates.add(full);
+    }
+  }
+  return Array.from(candidates);
+}
+
+function stripHtml(html) {
+  return (html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 app.whenReady().then(() => {
-  loadAll();
-  registerIpc();
-  registerSetup(() => win);
-  startDiscovery();
-  startServer();
-  createWindow();
+  createWindows();
+  startNetworkServices();
+  if (app.isPackaged) setupAutoUpdater();
 });
 
-app.on('window-all-closed', () => app.quit());
+ipcMain.on('splash-complete', () => openMainWindow('anamenu'));
+ipcMain.handle('check-for-updates', async () => {
+  if (!app.isPackaged) return { ok: false, message: 'Geliştirme modunda güncelleme denetlenmez.' };
+  try { await autoUpdater.checkForUpdates(); return { ok: true }; } catch (err) { return { ok: false, message: err.message }; }
+});
+ipcMain.handle('download-update', async () => {
+  if (!app.isPackaged) return { ok: false };
+  try { await autoUpdater.downloadUpdate(); return { ok: true }; } catch (err) { return { ok: false, message: err.message }; }
+});
+ipcMain.on('install-update-now', () => { if (app.isPackaged) autoUpdater.quitAndInstall(false, true); });
+
+ipcMain.on('scan-network', (event, { profileName } = {}) => {
+  if (!udpSocket) return;
+  const message = JSON.stringify({ type: 'DISCOVER_PING', name: os.hostname(), profileName: profileName || os.hostname() });
+  udpSocket.send(message, 0, message.length, UDP_PORT, '255.255.255.255', (err) => {
+    if (err) event.sender.send('network-error', 'Tarama hatası: ' + err.message);
+  });
+});
+
+ipcMain.on('send-to-peer', (event, { ip, payload }) => {
+  const client = new net.Socket();
+  client.setTimeout(5000);
+  client.connect(TCP_PORT, ip, () => {
+    client.write(JSON.stringify(payload) + '<<EOF_SC>>');
+    client.end();
+    event.sender.send('network-sent', { ip, id: payload.id || null });
+  });
+  client.on('timeout', () => { client.destroy(); event.sender.send('network-error', `${ip} zaman aşımı.`); });
+  client.on('error', (err) => event.sender.send('network-error', `Gönderim hatası (${ip}): ${err.message}`));
+});
+
+ipcMain.handle('show-notification', async (_event, { title, body, targetPage }) => {
+  const shown = triggerNativeNotification(title, body, targetPage || 'anamenu');
+  return { shown, supported: Notification.isSupported() };
+});
+
+ipcMain.handle('select-pdfs', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'PDF Dosyaları', extensions: ['pdf'] }]
+  });
+  if (result.canceled) return [];
+  return result.filePaths.map(p => ({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), name: path.basename(p), path: p }));
+});
+
+ipcMain.handle('select-single-pdf', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile'],
+    filters: [{ name: 'PDF Dosyaları', extensions: ['pdf'] }]
+  });
+  if (result.canceled || !result.filePaths.length) return null;
+  const p = result.filePaths[0];
+  const text = await extractPdfText(p);
+  const names = extractNamesFromText(text);
+  return { name: path.basename(p), path: p, names, count: names.length };
+});
+
+ipcMain.handle('check-deceased-sources', async (_event, { urls, names, manualNames }) => {
+  const pool = Array.from(new Set([...(names || []), ...(manualNames || [])].map(s => s.trim()).filter(Boolean)));
+  if (!pool.length) return { ok: false, message: 'PDF veya toplu listede kontrol edilecek isim bulunamadı.' };
+
+  const sources = (Array.isArray(urls) && urls.length ? urls : DEFAULT_DECEASED_SOURCES.map(x => x.url))
+    .map(u => (typeof u === 'string' ? u.trim() : '')).filter(u => u.startsWith('http'));
+
+  const matches = [];
+  const errors = [];
+  let checkedSources = 0;
+
+  for (const url of sources) {
+    try {
+      const html = await fetchUrlText(url);
+      checkedSources++;
+      const plain = stripHtml(html);
+      const normPlain = normalizeTr(plain);
+
+      for (const fullName of pool) {
+        const normName = normalizeTr(fullName);
+        if (normName.length < 4 || !normPlain.includes(normName)) continue;
+        const idx = normPlain.indexOf(normName);
+        const windowText = plain.slice(Math.max(0, idx - 140), Math.min(plain.length, idx + normName.length + 160));
+        const ageMatch = windowText.match(/(?:yaş[ıi]?[:\s]*(\d{1,3})|\((\d{1,3})\)|(\d{1,3})\s*yaşında)/i);
+        const age = ageMatch ? (ageMatch[1] || ageMatch[2] || ageMatch[3]) : 'Bilinmiyor';
+        const sourceLabel = DEFAULT_DECEASED_SOURCES.find(s => s.url === url)?.name || new URL(url).hostname;
+        matches.push({
+          id: `${normName}-${age}-${sourceLabel}`,
+          name: fullName,
+          age,
+          sourceName: sourceLabel,
+          sourceUrl: url,
+          detectedAt: new Date().toLocaleString('tr-TR')
+        });
+      }
+    } catch (err) {
+      errors.push(`${new URL(url).hostname}: ${err.message}`);
+    }
+  }
+  return { ok: true, matches, checkedCount: pool.length, checkedSources, errors };
+});
+
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
