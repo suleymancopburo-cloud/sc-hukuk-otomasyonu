@@ -1,21 +1,49 @@
 {
   "name": "sc-hukuk-otomasyonu",
-  "version": "1.0.0",
-  "description": "Avukatlık bürosu masaüstü programı",
+  "version": "1.0.4",
+  "description": "SC Avukatlık Bürosu Yerel Ağ Yönetim Programı",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --win --publish never"
+    "build": "electron-builder --win nsis"
   },
   "build": {
-    "appId": "com.sc.hukuk",
+    "appId": "com.schukuk.otomasyon",
     "productName": "SC Hukuk Otomasyonu",
-    "files": ["main.js", "preload.js", "src/**/*"],
-    "win": { "target": "nsis" },
-    "nsis": { "artifactName": "SC-Hukuk-Setup.exe" }
+    "files": [
+      "main.js",
+      "index.html",
+      "splash.html",
+      "splash.jpg",
+      "package.json"
+    ],
+    "extraResources": [
+      { "from": "splash.jpg", "to": "splash.jpg" }
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "SC Hukuk Otomasyonu"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "suleymancopburo-cloud",
+        "repo": "SC-Hukuk-Otomasyonu-v1"
+      }
+    ]
   },
   "devDependencies": {
-    "electron": "^33.0.0",
-    "electron-builder": "^25.0.0"
+    "electron": "^29.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.0",
+    "pdf-parse": "^1.1.1"
   }
 }
