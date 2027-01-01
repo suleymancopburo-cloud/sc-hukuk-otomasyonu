@@ -25,6 +25,7 @@ let mainWindow;
 let splashWindow;
 let udpSocket;
 let tcpServer;
+let pendingPage = 'anamenu';
 
 if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
 
@@ -38,14 +39,22 @@ function getLocalIP() {
   return '127.0.0.1';
 }
 
+function sendToRenderer(channel, data) {
+  if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents && !mainWindow.webContents.isLoading()) {
+    mainWindow.webContents.send(channel, data);
+  }
+}
+
 function createWindows() {
   splashWindow = new BrowserWindow({
     width: 800, height: 450, frame: false, transparent: true, alwaysOnTop: true,
     resizable: false, center: true, show: false,
     webPreferences: { nodeIntegration: true, contextIsolation: false }
   });
-  splashWindow.loadFile('splash.html');
-  splashWindow.once('ready-to-show', () => splashWindow && !splashWindow.isDestroyed() && splashWindow.show());
+  splashWindow.loadFile(path.join(__dirname, 'splash.html'));
+  splashWindow.once('ready-to-show', () => {
+    if (splashWindow && !splashWindow.isDestroyed()) splashWindow.show();
+  });
 
   mainWindow = new BrowserWindow({
     width: 1380, height: 880, minWidth: 1024, minHeight: 700,
@@ -53,22 +62,36 @@ function createWindows() {
     webPreferences: { nodeIntegration: true, contextIsolation: false }
   });
   mainWindow.setMenuBarVisibility(false);
-  mainWindow.loadFile('index.html');
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    if (pendingPage) {
+      mainWindow.webContents.send('navigate-page', pendingPage);
+    }
+  });
+
+  mainWindow.webContents.on('did-fail-load', (_e, code, desc) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show();
+      mainWindow.loadURL(`data:text/html;charset=utf-8,<h2>Yükleme Hatası (${code})</h2><p>${desc}</p>`);
+    }
+  });
+
+  mainWindow.loadFile(path.join(__dirname, 'index.html'));
 }
 
 function openMainWindow(targetPage = 'anamenu') {
-  if (splashWindow && !splashWindow.isDestroyed()) { splashWindow.close(); splashWindow = null; }
+  pendingPage = targetPage || 'anamenu';
+  if (splashWindow && !splashWindow.isDestroyed()) {
+    splashWindow.destroy();
+    splashWindow = null;
+  }
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
     mainWindow.focus();
-    mainWindow.webContents.send('navigate-page', targetPage);
-  }
-}
-
-function sendToRenderer(channel, data) {
-  if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) {
-    mainWindow.webContents.send(channel, data);
+    if (!mainWindow.webContents.isLoading()) {
+      mainWindow.webContents.send('navigate-page', pendingPage);
+    }
   }
 }
 
@@ -111,6 +134,7 @@ function startNetworkServices() {
       }
     } catch (_) {}
   });
+  udpSocket.on('error', () => {});
   udpSocket.bind(UDP_PORT, () => { try { udpSocket.setBroadcast(true); } catch (_) {} });
 
   tcpServer = net.createServer((socket) => {
@@ -126,6 +150,7 @@ function startNetworkServices() {
     });
     socket.on('error', () => {});
   });
+  tcpServer.on('error', () => {});
   tcpServer.listen(TCP_PORT, '0.0.0.0');
 }
 
@@ -190,6 +215,9 @@ app.whenReady().then(() => {
   createWindows();
   startNetworkServices();
   if (app.isPackaged) setupAutoUpdater();
+  setTimeout(() => {
+    if (splashWindow && !splashWindow.isDestroyed()) openMainWindow('anamenu');
+  }, 6000);
 });
 
 ipcMain.on('splash-complete', () => openMainWindow('anamenu'));
