@@ -63,14 +63,14 @@
     const fill = document.getElementById('fill');
     const statusEl = document.getElementById('status');
     let currentPercent = 0;
-    const step = 100 / (3000 / 30);
+    const step = 100 / (2500 / 30);
     const timer = setInterval(() => {
       currentPercent += step;
       if (currentPercent >= 100) {
         fill.style.width = '100%';
         statusEl.textContent = 'Hazır! Arayüz açılıyor...';
         clearInterval(timer);
-        setTimeout(() => ipcRenderer.send('splash-complete'), 250);
+        setTimeout(() => ipcRenderer.send('splash-complete'), 150);
       } else {
         fill.style.width = currentPercent + '%';
         statusEl.textContent = `Sistem yükleniyor... %${Math.round(currentPercent)}`;
